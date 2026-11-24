@@ -3834,6 +3834,14 @@
         "message": "Message from",
         "notSentYet": "not sent yet"
       },
+      "unnamedRecipient": "an agent",
+      "event": {
+        "followedUp": "Sent follow-up",
+        "update": "Update",
+        "message": "Message",
+        "handedOff": "Handed off",
+        "task": "Task"
+      },
       "kind": {
         "started": "Started",
         "reopened": "Reopened",

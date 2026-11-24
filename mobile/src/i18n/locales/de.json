@@ -748,6 +748,14 @@
         "followedUp": "Folgenachricht",
         "handedOff": "Übergeben",
         "task": "Aufgabe"
+      },
+      "unnamedRecipient": "einen Agenten",
+      "event": {
+        "followedUp": "Folgenachricht gesendet",
+        "update": "Update",
+        "message": "Nachricht",
+        "handedOff": "Übergeben",
+        "task": "Aufgabe"
       }
     },
     "hostOutage": {

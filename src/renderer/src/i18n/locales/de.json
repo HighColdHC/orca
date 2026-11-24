@@ -21831,6 +21831,13 @@
           "followedUp": "Nachfrage",
           "handedOff": "Übergeben",
           "task": "Aufgabe"
+        },
+        "unnamedRecipient": "einen Agenten",
+        "event": {
+          "followedUp": "Nachfrage gesendet",
+          "update": "Update",
+          "message": "Nachricht",
+          "handedOff": "Übergeben"
         }
       },
       "goal": {
