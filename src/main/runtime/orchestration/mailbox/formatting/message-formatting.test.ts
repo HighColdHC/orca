@@ -5,6 +5,8 @@ import { peerMailSenderSnapshot } from '../../federation/peer-mail/peer-mail-sen
 import {
   formatMessageBanner,
   formatMessageBannerWithContent,
+  formatMessagePointer,
+  isMailboxPointerText,
   type MessageFormattingOptions
 } from './message-formatting'
 
@@ -178,5 +180,24 @@ describe('the mail header', () => {
     expect(text.split('\n')[0]).toBe('──── From: an agent on MacBook Pro (7) [HIGH] (handoff) ────')
     expect(text.slice(...content.subject)).toBe(row.subject)
     expect(text.slice(...content.body!)).toBe(row.body)
+  })
+})
+
+describe('isMailboxPointerText', () => {
+  it('reads back every pointer Orca types, however a composer wraps it, and nothing edited', () => {
+    const typed = [
+      formatMessagePointer(1, 'run:run_1', 'orca', undefined, 'term_a'),
+      formatMessagePointer(2, 'dispatch:ctx_1', 'orca-dev', undefined, 'term_a', [
+        'msg_1',
+        'msg_2'
+      ]),
+      formatMessagePointer(3, 'run:run_1', 'orca', 'dlv_9', 'term_a')
+    ]
+    for (const pointer of typed) {
+      expect(isMailboxPointerText(pointer)).toBe(true)
+      expect(isMailboxPointerText(pointer.trim().replaceAll(' ', '\n  '))).toBe(true)
+      expect(isMailboxPointerText(`${pointer.trim()} please`)).toBe(false)
+      expect(isMailboxPointerText(pointer.replace('check', 'check --help'))).toBe(false)
+    }
   })
 })

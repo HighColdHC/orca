@@ -229,9 +229,16 @@ export function formatMessagePointer(
   return `\nYou have ${count} orchestration ${noun}. Run \`${checkCommand}\`.\n`
 }
 
-// Both pointer shapes above, spaced as a held composer draft compares (collapseComposerSpacing).
-const MAILBOX_POINTER_TEXT =
-  /^You have \d+ (?:orchestration messages?(?: \([^)]*\))?\. Run `[^`]* orchestration check[^`]*`\.|new orchestration messages?(?: \([^)]*\))? after delivery \S+, which you have not acknowledged\. .* for the new mail\.)$/
+// Both pointer shapes above, spaced as a held composer draft compares (collapseComposerSpacing):
+// only the words formatMessagePointer writes, so an edited command or added prose never matches.
+const CHECK = '[^\\s`]+ orchestration check(?: --run [^\\s`]+)?(?: --terminal [^\\s`]+)?'
+const NOUN = 'messages?(?: \\([^)]*\\))?'
+const MAILBOX_POINTER_TEXT = new RegExp(
+  `^You have \\d+ (?:orchestration ${NOUN}\\. Run \`${CHECK}\`\\.|` +
+    `new orchestration ${NOUN} after delivery ([^\\s,]+), which you have not acknowledged\\. ` +
+    `If you no longer have it, run \`${CHECK}\` to see it again; once it is handled, run ` +
+    `\`${CHECK} --ack \\1\`, then \`${CHECK}\` for the new mail\\.)$`
+)
 
 /** Whether composer text, wrapped or not, is exactly a mailbox pointer Orca typed, with nothing a
  *  person added. */
