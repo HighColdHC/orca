@@ -23,7 +23,8 @@ export type HeldAgentPrompt = {
 /** The terminal a typed prompt went to, as the held-prompt retry reads and presses Enter in it. */
 export type HeldPromptTerminal = {
   agent: TerminalAgent | null
-  readDraft: () => Promise<string | undefined>
+  /** The composer's text; undefined when it is empty, null when the screen could not be read. */
+  readDraft: () => Promise<string | null | undefined>
   /** Throws once the terminal no longer runs the process the prompt went to. */
   assertCurrent: () => void
   beforeWrite?: () => unknown
@@ -84,7 +85,7 @@ export async function resubmitHeldAgentPrompt(
       // Retry only our prompt: Enter could submit user text or answer an overlay.
       const holdsPrompt = async (): Promise<boolean> =>
         prompt !== undefined &&
-        isHeldAgentPromptDraft(await terminal.readDraft(), prompt, 1 + resubmits)
+        isHeldAgentPromptDraft((await terminal.readDraft()) ?? undefined, prompt, 1 + resubmits)
       if (!blind && !(await holdsPrompt())) {
         // Gone after a gated retry means it was taken; before one, the burst may still be read.
         // dsh paints its draft at once and OpenCode once a file stat resolves, so gone means
@@ -146,9 +147,13 @@ export async function confirmHeldAgentPromptSubmit(
         return 'unknown'
       }
     }
-    return isHeldAgentPromptDraft(await terminal.readDraft(), held.prompt, 1 + resubmits)
-      ? 'held'
-      : 'submitted'
+    const draft = await terminal.readDraft()
+    // Why: an unreadable screen or a replaced process proves neither a submit nor a held notice.
+    terminal.assertCurrent()
+    if (draft === null) {
+      return 'unknown'
+    }
+    return isHeldAgentPromptDraft(draft, held.prompt, 1 + resubmits) ? 'held' : 'submitted'
   } catch {
     return 'unknown'
   }

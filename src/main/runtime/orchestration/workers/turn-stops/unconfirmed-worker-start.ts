@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   formatOrcaSessionAddress,
@@ -26,7 +27,7 @@ const START_UNCONFIRMED_FENCE = 'start-unconfirmed'
 /** One fence per Dispatch for a resume's withheld continue prompt, apart from its start's. */
 const RESTART_CONTINUE_WITHHELD_FENCE = 'restart-continue-withheld'
 
-/** One fence per held notice, named by its newest message: a later held notice is new news. */
+/** One fence per held notice text: seen again with no turn between, it is the same news. */
 const MAIL_NOTICE_HELD_FENCE_PREFIX = 'mail-notice-held:'
 
 /** Stages from which the worker may hold the brief: delivery began, or its turn went unseen. */
@@ -145,14 +146,14 @@ export function observeWithheldRestartContinue(
 export function observeHeldMailNotice(
   db: OrchestrationDb,
   target: WorkerTurnStopDispatch,
-  notice: { from: string; newestMessageId: string; screen?: string },
+  notice: { from: string; notice: string; screen?: string },
   deps: WorkerTurnStopReportDeps
 ): void {
   // A turn seen since the notice's Enter proves it was taken; an alert would undo that presence.
   if (readWorkerPresence(db, workerTurnStopDispatchId(target))?.presence === 'working') {
     return
   }
-  const fence = `${MAIL_NOTICE_HELD_FENCE_PREFIX}${notice.newestMessageId}`
+  const fence = `${MAIL_NOTICE_HELD_FENCE_PREFIX}${createHash('sha256').update(notice.notice.trim()).digest('hex').slice(0, 16)}`
   observeWorker(
     db,
     target,

@@ -56,11 +56,7 @@ describe('a mailbox notice still in a terminal worker prompt after its Enters', 
   afterEach(() => db?.close())
 
   const deps = () => ({ getDb: () => db, isWaitingForMail: () => false, notify: () => {} })
-  const notice = (newestMessageId: string) => ({
-    from: 'term_worker',
-    newestMessageId,
-    screen: '> notice'
-  })
+  const notice = (text: string) => ({ from: 'term_worker', notice: text, screen: '> notice' })
 
   function localWorker() {
     db = new OrchestrationDb(':memory:')

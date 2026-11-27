@@ -1,9 +1,6 @@
 import { OrcaRuntimeWithTitlelessPaneAgentIdentity } from '../wait/titleless-pane-agent-identity'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
-import {
-  AGENT_PROMPT_SUBMIT,
-  isHeldAgentPromptDraft
-} from '../../../../shared/agent-launch/startup/agent-prompt-injection'
+import { AGENT_PROMPT_SUBMIT } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import {
   armsOpenCodePasteRetry,
   confirmHeldAgentPromptSubmit,
@@ -79,14 +76,10 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     return () => confirmHeldAgentPromptSubmit(terminal, held)
   }
 
-  /** Whether the composer still shows exactly `notice`, after its Enter and one retry. */
-  protected async isMailNoticeHeld(ptyId: string, notice: string): Promise<boolean> {
+  /** What the composer holds before a notice is typed: undefined when empty, null when unreadable. */
+  protected readMailNoticeComposer(ptyId: string): Promise<string | null | undefined> {
     const agent = this.getPtyAgent(ptyId)
-    const draft = await this.readHeldPromptDraft(
-      ptyId,
-      agent === 'opencode' || agent === 'opencode2'
-    )
-    return isHeldAgentPromptDraft(draft, notice, 2)
+    return this.readHeldPromptDraft(ptyId, agent === 'opencode' || agent === 'opencode2')
   }
 
   private heldPromptTerminal(
@@ -113,11 +106,17 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     }
   }
 
-  private async readHeldPromptDraft(ptyId: string, openCode: boolean): Promise<string | undefined> {
+  private async readHeldPromptDraft(
+    ptyId: string,
+    openCode: boolean
+  ): Promise<string | null | undefined> {
     // Why: this read also catches the emulator up to the latest output.
     const screen = await this.readCurrentTerminalWaitScreen(ptyId)
-    if (!openCode || !screen) {
-      return screen?.draft
+    if (!screen) {
+      return null
+    }
+    if (!openCode) {
+      return screen.draft
     }
     // Why: OpenCode's composer has no prompt glyph, so read its box from the caught-up grid.
     const context = this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext()

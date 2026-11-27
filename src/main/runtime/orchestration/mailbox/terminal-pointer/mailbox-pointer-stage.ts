@@ -1,4 +1,4 @@
-import { formatMessagePointer } from '../formatting/message-formatting'
+import { formatMessagePointer, isMailboxPointerText } from '../formatting/message-formatting'
 import type {
   OrchestrationMailboxPointerMessage,
   PointerDeliveryDependencies
@@ -44,10 +44,6 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
     return
   }
   const db = args.deps.getDb()
-  const reservationTarget = {
-    ptyId,
-    processIncarnation: expectedTarget.processIncarnation
-  }
   if (
     !db ||
     shouldReleaseOrchestrationPointer(
@@ -60,6 +56,40 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
     return
   }
   const flight = args.state.beginFlight(ptyId)
+  // Why read first: a notice whose Enter was swallowed may still sit in the composer.
+  void args.deps.readNoticeComposer(ptyId).then(
+    (composer) => stageAfterComposerRead(args, flight, expectedTarget, composer),
+    () => stageAfterComposerRead(args, flight, expectedTarget, null)
+  )
+}
+
+function stageAfterComposerRead<TWaiter extends OrchestrationMessageWaiter>(
+  args: StagePointerArgs<TWaiter>,
+  flight: OrchestrationMailboxDeliveryFlight,
+  expectedTarget: OrchestrationMailboxPointerSubmitTarget,
+  composer: string | null | undefined
+): void {
+  const { ptyId } = args.terminal
+  if (!args.state.isCurrentFlight(ptyId, flight)) {
+    return
+  }
+  const db = args.deps.getDb()
+  if (!db) {
+    args.settle(ptyId, flight)
+    return
+  }
+  if (composer === null) {
+    // An unreadable screen can't rule out a notice there: type nothing now, read again shortly.
+    args.settle(ptyId, flight)
+    args.deps.retryDeliveryLater(ptyId)
+    return
+  }
+  // An earlier notice still in the composer only needs its Enter: its check reads all unread mail.
+  const heldNotice = composer !== undefined && isMailboxPointerText(composer) ? composer : null
+  const reservationTarget = {
+    ptyId,
+    processIncarnation: expectedTarget.processIncarnation
+  }
   flight.processIncarnation = expectedTarget.processIncarnation
   flight.stagedMessageIds = args.messages.map((message) => message.id)
   try {
@@ -109,6 +139,18 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
     args.state.deactivateWatermark(args.mailboxHandle, args.newestSequence, ptyId)
     args.settle(ptyId, flight)
   }
+  if (heldNotice) {
+    finishPointerWriteAndStageEnter(
+      args,
+      ptyId,
+      flight,
+      expectedTarget,
+      { outcome: 'accepted' },
+      heldNotice,
+      0
+    )
+    return
+  }
   try {
     const writeResult = args.deps.writePty(ptyId, pointer)
     if (isSettledWrite(writeResult)) {
@@ -155,7 +197,6 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           isPtyAwaitingUserInput: args.deps.isPtyAwaitingUserInput,
           writePty: args.deps.writePty,
           armSubmitCheck: args.deps.armSubmitCheck,
-          isNoticeHeld: args.deps.isNoticeHeld,
           reportHeldNotice: args.deps.reportHeldNotice,
           settle: args.settle,
           redrive: args.redrive

@@ -95,4 +95,11 @@ describe('confirming a typed mailbox notice was submitted', () => {
     expect(await confirm(fake)).toBe('unknown')
     expect(fake.pressEnter).not.toHaveBeenCalled()
   })
+
+  it('cannot tell, and presses no Enter, while the screen cannot be read', async () => {
+    const fake = codexTerminal({ draft: NOTICE, enterStartsTurn: false })
+    fake.terminal.readDraft = async () => null
+    expect(await confirm(fake)).toBe('unknown')
+    expect(fake.pressEnter).not.toHaveBeenCalled()
+  })
 })

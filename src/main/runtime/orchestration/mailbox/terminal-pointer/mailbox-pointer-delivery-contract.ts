@@ -42,4 +42,8 @@ export type OrchestrationPointerPty = {
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
   /** Enter's delay after `pointer` when the PTY's host is Windows; null keeps the default. */
   getWindowsPointerEnterDelayMs: (ptyId: string, pointer: string) => number | null
+  /** The composer's text before a notice is typed: undefined when empty, null when unreadable. */
+  readNoticeComposer: (ptyId: string) => Promise<string | null | undefined>
+  /** Delivers again once the terminal can be read; an unreadable screen gets no notice typed. */
+  retryDeliveryLater: (ptyId: string) => void
 } & OrchestrationPointerSubmitCheck

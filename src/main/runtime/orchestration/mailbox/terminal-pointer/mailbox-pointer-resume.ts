@@ -9,12 +9,13 @@ import {
   MAILBOX_POINTER_WRITE_ATTEMPTED
 } from '../../db/messages/mailbox-pointer-enter-state'
 
-/** Classifies persisted pointer reservations against the terminal's current process; it owns no live flight. */
+/** Settles or releases persisted pointer reservations against the terminal's current process, so
+ *  delivery can go on to newer mail; it owns no live flight. */
 export function resumePendingOrchestrationMailboxPointer(args: {
   deps: Pick<PointerDeliveryDependencies<never>, 'getDb' | 'resolveSubmitTarget'>
   terminal: OrchestrationMailboxTerminal
   messages: readonly OrchestrationMailboxPointerMessage[]
-}): boolean {
+}): void {
   const { ptyId } = args.terminal
   const newestSequence = args.messages.at(-1)?.sequence
   const expectedTarget = args.deps.resolveSubmitTarget(ptyId)
@@ -68,20 +69,20 @@ export function resumePendingOrchestrationMailboxPointer(args: {
         ])
       }
     }
-    return false
+    return
   }
   if (phases.size !== 1 || !phases.has(MAILBOX_POINTER_RESERVED)) {
-    // Same-incarnation recovery cannot tell whether pointer text or Enter reached the PTY.
+    // Same-incarnation recovery cannot tell whether pointer text or Enter reached the PTY, so it is
+    // settled; newer mail still gets its notice, which finds any earlier one left in the composer.
     args.deps
       .getDb()
       ?.settleMailboxPointerEnter(messageIds, persistedTarget!, [
         MAILBOX_POINTER_WRITE_ATTEMPTED,
         MAILBOX_POINTER_ENTER_ATTEMPTED
       ])
-    return true
+    return
   }
   args.deps
     .getDb()
     ?.releaseMailboxPointerEnter(messageIds, persistedTarget!, [MAILBOX_POINTER_RESERVED])
-  return false
 }
