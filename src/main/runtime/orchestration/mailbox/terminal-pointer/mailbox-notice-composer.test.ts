@@ -40,18 +40,29 @@ async function idleCodex(prefix: string) {
 const enters = (write: ReturnType<typeof vi.fn>) =>
   write.mock.calls.filter(([, data]) => data === '\r').length
 
+/** Codex's composer as painted: bold prompt glyph, `rows` below it indented, footer under them. */
+function paintCodexComposer(
+  runtime: Awaited<ReturnType<typeof idleCodex>>['runtime'],
+  rows: readonly string[],
+  sequence: number
+): void {
+  runtime.onPtyData(
+    PTY_ID,
+    `\x1b[H\x1b[2J\x1b[1m\u203a\x1b[0m ${rows.join('\r\n  ')}\x1b7\r\n\r\n  gpt-5.4 high \u00b7 ~/repo\x1b8`,
+    sequence
+  )
+}
+
 // Windows Codex can keep a notice's Enter as a newline: the notice then sits in its composer.
-it('presses Enter on an earlier notice still in the composer instead of typing another', async () => {
+it('presses Enter on an earlier notice still in the composer, even wrapped, instead of typing another', async () => {
   const { db, runtime, write, run } = await idleCodex('orca-notice-held-')
-  // Codex repaints its composer (bold prompt glyph, footer below) and here ignores every Enter.
+  // Codex wraps the notice onto two rows and here ignores every Enter.
   let sequence = 10
   write.mockImplementation((_ptyId: string, data: string) => {
     if (isMailboxPointer(data)) {
-      runtime.onPtyData(
-        PTY_ID,
-        `\x1b[H\x1b[2J\x1b[1m›\x1b[0m ${data.trim()}\x1b7\r\n\r\n  gpt-5.4 high · ~/repo\x1b8`,
-        sequence++
-      )
+      const notice = data.trim()
+      const wrapAt = notice.indexOf(' check')
+      paintCodexComposer(runtime, [notice.slice(0, wrapAt), notice.slice(wrapAt + 1)], sequence++)
     }
     return true
   })
@@ -68,6 +79,30 @@ it('presses Enter on an earlier notice still in the composer instead of typing a
     await vi.advanceTimersByTimeAsync(11 * 60_000)
     expect(pointerCount(write)).toBe(1)
     expect(enters(write)).toBeGreaterThan(2)
+  } finally {
+    db.close()
+  }
+})
+
+it('types no notice when someone starts typing while the composer is read', async () => {
+  const { db, runtime, write, run } = await idleCodex('orca-notice-typed-during-read-')
+  let finishRead: (composer: undefined) => void = () => {}
+  // The prototype method this runtime reads its composer with.
+  vi.spyOn(Object.getPrototypeOf(runtime), 'readMailNoticeComposer').mockImplementationOnce(
+    () => new Promise((resolve) => (finishRead = resolve))
+  )
+  try {
+    insertDirectRunMessage(db, run.id, 'During a read')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(0)
+    // The read saw an empty composer; by the time it returns, a person has typed into it.
+    runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'd')
+    paintCodexComposer(runtime, ['delete the old branch'], 10)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    finishRead(undefined)
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect([pointerCount(write), enters(write)]).toEqual([0, 0])
   } finally {
     db.close()
   }

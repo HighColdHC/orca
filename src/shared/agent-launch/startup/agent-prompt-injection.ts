@@ -130,6 +130,11 @@ export function isCompleteAgentPromptDraft(
   return !!draft && lineEndings(draft) === lineEndings(sanitizeAgentPromptText(prompt))
 }
 
+/** Composer text with its wraps and runs of spaces as single spaces: how a held draft compares. */
+export function collapseComposerSpacing(text: string): string {
+  return text.replace(/\s+/g, ' ').trim()
+}
+
 /** Whether a composer draft is `prompt` still held, as Codex's or OpenCode's paste placeholders or
  *  as text; `absorbedEnters` is how many Enters may have joined the paste as newlines. */
 export function isHeldAgentPromptDraft(
@@ -167,9 +172,8 @@ export function isHeldAgentPromptDraft(
           HELD_PROMPT_COUNT_SLACK_CHARS
     )
   }
-  const collapse = (text: string): string => text.replace(/\s+/g, ' ').trim()
-  const shown = collapse(draft)
-  const wanted = collapse(expected)
+  const shown = collapseComposerSpacing(draft)
+  const wanted = collapseComposerSpacing(expected)
   // Why a long tail only: a scrolled composer shows the paste's end; a short or inner fragment
   // could be the user's own text that recurs in the prompt.
   return shown === wanted || (shown.length >= HELD_PROMPT_TEXT_MIN_CHARS && wanted.endsWith(shown))

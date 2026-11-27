@@ -81,11 +81,14 @@ describe('a mailbox notice still in a terminal worker prompt after its Enters', 
       .all('term_worker')
       .map((row) => String(row?.subject))
 
-  it('is told to its coordinator once per notice', () => {
+  it('is told to its coordinator once per notice, however its composer wraps it', () => {
     const target = localWorker()
 
-    observeHeldMailNotice(db, target, notice('msg_1'), deps())
-    observeHeldMailNotice(db, target, notice('msg_1'), deps())
+    const typed =
+      '\nYou have 1 orchestration message. Run `orca orchestration check --terminal term_worker`.\n'
+    observeHeldMailNotice(db, target, notice(typed), deps())
+    // The same notice read back from a composer that wrapped it.
+    observeHeldMailNotice(db, target, notice(typed.trim().replace(' check', '\ncheck')), deps())
 
     expect(reports()).toEqual(["Worker's mailbox notice may not have been submitted"])
   })

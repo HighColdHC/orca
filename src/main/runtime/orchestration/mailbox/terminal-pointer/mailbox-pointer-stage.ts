@@ -7,7 +7,11 @@ import {
   shouldReleaseOrchestrationPointer,
   type OrchestrationMessageWaiter
 } from './mailbox-pointer-eligibility'
-import type { OrchestrationMailboxTerminal } from '../routing/mailbox-owner'
+import {
+  isMailboxTerminalTakingInput,
+  type OrchestrationMailboxTerminal
+} from '../routing/mailbox-owner'
+import type { OrchestrationDb } from '../../db/orchestration-db'
 import type {
   OrchestrationMailboxDeliveryFlight,
   OrchestrationMailboxPointerState
@@ -78,8 +82,9 @@ function stageAfterComposerRead<TWaiter extends OrchestrationMessageWaiter>(
     args.settle(ptyId, flight)
     return
   }
-  if (composer === null) {
-    // An unreadable screen can't rule out a notice there: type nothing now, read again shortly.
+  // An unreadable screen can't rule out a notice there, and the read gave a person time to type or
+  // a dialog time to open: type nothing unless delivery is still due, and read again shortly.
+  if (composer === null || !isPointerStillDue(args, db, expectedTarget)) {
     args.settle(ptyId, flight)
     args.deps.retryDeliveryLater(ptyId)
     return
@@ -161,6 +166,32 @@ function stageAfterComposerRead<TWaiter extends OrchestrationMessageWaiter>(
   } catch {
     preserveAmbiguousWrite()
   }
+}
+
+/** The gates delivery passed before the composer read, read again: the agent is at rest and taking
+ *  input, the same process and mailbox, and the mail still wants a pointer. */
+function isPointerStillDue<TWaiter extends OrchestrationMessageWaiter>(
+  args: StagePointerArgs<TWaiter>,
+  db: OrchestrationDb,
+  expectedTarget: OrchestrationMailboxPointerSubmitTarget
+): boolean {
+  const { ptyId } = args.terminal
+  const terminal = args.deps.getTerminal(ptyId)
+  return (
+    !!terminal &&
+    isMailboxTerminalTakingInput(terminal) &&
+    args.deps.isAgentSettledForDelivery(ptyId) &&
+    args.deps.resolveSubmitTarget(ptyId)?.processIncarnation ===
+      expectedTarget.processIncarnation &&
+    args.deps.mailboxOwner.resolve(terminal, args.mailboxHandle, { routeDirectMail: false }) ===
+      args.mailboxHandle &&
+    !shouldReleaseOrchestrationPointer(
+      db,
+      args.mailboxHandle,
+      args.messages,
+      args.deps.getMessageWaiters(args.mailboxHandle)
+    )
+  )
 }
 
 function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWaiter>(

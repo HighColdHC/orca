@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { collapseComposerSpacing } from '../../../../../shared/agent-launch/startup/agent-prompt-injection'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   formatOrcaSessionAddress,
@@ -27,7 +28,8 @@ const START_UNCONFIRMED_FENCE = 'start-unconfirmed'
 /** One fence per Dispatch for a resume's withheld continue prompt, apart from its start's. */
 const RESTART_CONTINUE_WITHHELD_FENCE = 'restart-continue-withheld'
 
-/** One fence per held notice text: seen again with no turn between, it is the same news. */
+/** One fence per held notice text, however its composer wraps it: seen again with no turn between,
+ *  it is the same news. */
 const MAIL_NOTICE_HELD_FENCE_PREFIX = 'mail-notice-held:'
 
 /** Stages from which the worker may hold the brief: delivery began, or its turn went unseen. */
@@ -153,7 +155,7 @@ export function observeHeldMailNotice(
   if (readWorkerPresence(db, workerTurnStopDispatchId(target))?.presence === 'working') {
     return
   }
-  const fence = `${MAIL_NOTICE_HELD_FENCE_PREFIX}${createHash('sha256').update(notice.notice.trim()).digest('hex').slice(0, 16)}`
+  const fence = `${MAIL_NOTICE_HELD_FENCE_PREFIX}${createHash('sha256').update(collapseComposerSpacing(notice.notice)).digest('hex').slice(0, 16)}`
   observeWorker(
     db,
     target,

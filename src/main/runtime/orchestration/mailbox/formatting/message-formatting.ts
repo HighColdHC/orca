@@ -1,3 +1,4 @@
+import { collapseComposerSpacing } from '../../../../../shared/agent-launch/startup/agent-prompt-injection'
 import { z } from 'zod'
 import type { MessageRow } from '../../db/orchestration-records'
 import { readAnswerSenderSnapshot } from '../../../../../shared/agent-session/journal/answer-sender-snapshot'
@@ -228,11 +229,12 @@ export function formatMessagePointer(
   return `\nYou have ${count} orchestration ${noun}. Run \`${checkCommand}\`.\n`
 }
 
-// Both pointer shapes above, as a composer shows them: trimmed, its wrapped rows joined.
+// Both pointer shapes above, spaced as a held composer draft compares (collapseComposerSpacing).
 const MAILBOX_POINTER_TEXT =
-  /^You have \d+ (?:orchestration messages?(?: \([^)]*\))?\. Run `[^`]* orchestration check[^`]*`\.|new orchestration messages?(?: \([^)]*\))? after delivery \S+, which you have not acknowledged\. .* for the new mail\.)$/s
+  /^You have \d+ (?:orchestration messages?(?: \([^)]*\))?\. Run `[^`]* orchestration check[^`]*`\.|new orchestration messages?(?: \([^)]*\))? after delivery \S+, which you have not acknowledged\. .* for the new mail\.)$/
 
-/** Whether composer text is exactly a mailbox pointer Orca typed, with nothing a person added. */
+/** Whether composer text, wrapped or not, is exactly a mailbox pointer Orca typed, with nothing a
+ *  person added. */
 export function isMailboxPointerText(text: string): boolean {
-  return MAILBOX_POINTER_TEXT.test(text.trim())
+  return MAILBOX_POINTER_TEXT.test(collapseComposerSpacing(text))
 }

@@ -120,6 +120,9 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     }
     // Why: OpenCode's composer has no prompt glyph, so read its box from the caught-up grid.
     const context = this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext()
-    return (context && readOpenCodeComposerDraft(context)) ?? undefined
+    if (!context) {
+      return null
+    }
+    return readOpenCodeComposerDraft(context) ?? undefined
   }
 }
