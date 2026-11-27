@@ -86,4 +86,13 @@ describe('confirming a typed mailbox notice was submitted', () => {
     expect(await confirm(fake)).toBe('submitted')
     expect(fake.pressEnter).not.toHaveBeenCalled()
   })
+
+  it('presses no Enter and cannot tell once the terminal is no longer the one typed into', async () => {
+    const fake = codexTerminal({ draft: NOTICE, enterStartsTurn: true })
+    fake.terminal.assertCurrent = () => {
+      throw new Error('terminal_handle_stale')
+    }
+    expect(await confirm(fake)).toBe('unknown')
+    expect(fake.pressEnter).not.toHaveBeenCalled()
+  })
 })

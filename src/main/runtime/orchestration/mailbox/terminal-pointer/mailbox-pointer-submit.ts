@@ -23,6 +23,8 @@ export type OrchestrationPointerSubmitCheck = {
     pointer: string,
     isCurrent: () => boolean
   ) => (() => Promise<HeldPromptVerdict>) | null
+  /** Whether the composer still holds exactly this notice; a read that fails says it does. */
+  isNoticeHeld: (ptyId: string, notice: string) => Promise<boolean>
   /** The notice still waits in the terminal's prompt after its Enters: tell whoever can act. */
   reportHeldNotice: (terminal: OrchestrationMailboxTerminal, messageIds: readonly string[]) => void
 }
@@ -138,9 +140,10 @@ export function submitOrchestrationMailboxPointer(
             return
           }
           if (verdict === 'held') {
-            // Left in the prompt: another notice would type over it, so no redrive until it runs.
+            // Left in the prompt: hold the terminal so no notice is typed over it until it clears.
             submitted = false
             releaseWithoutRedrive = true
+            deps.state.holdNotice(input.ptyId, input.pointer)
             deps.reportHeldNotice(terminal, messageIds)
           }
         }

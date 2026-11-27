@@ -40,6 +40,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
         this.getWindowsPointerEnterDelayMs(ptyId, pointer),
       armSubmitCheck: (handle, ptyId, pointer, isCurrent) =>
         this.armMailNoticeSubmitCheck(handle, ptyId, pointer, isCurrent),
+      isNoticeHeld: (ptyId, notice) => this.isMailNoticeHeld(ptyId, notice),
       reportHeldNotice: (terminal, messageIds) =>
         void this.reportHeldMailNotice(terminal, messageIds).catch(() => undefined)
     }

@@ -155,6 +155,7 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           isPtyAwaitingUserInput: args.deps.isPtyAwaitingUserInput,
           writePty: args.deps.writePty,
           armSubmitCheck: args.deps.armSubmitCheck,
+          isNoticeHeld: args.deps.isNoticeHeld,
           reportHeldNotice: args.deps.reportHeldNotice,
           settle: args.settle,
           redrive: args.redrive

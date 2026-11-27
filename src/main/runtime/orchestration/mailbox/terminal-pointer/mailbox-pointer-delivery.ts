@@ -76,6 +76,9 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       this.parkRedelivery(mailboxHandle, options.reservedTypes)
       return
     }
+    if (this.parkBehindHeldNotice(ptyId, mailboxHandle, options.reservedTypes)) {
+      return
+    }
     // As in observeAgentWorking: a cold-parked terminal's deferred Enter waits for rest.
     const deferredEnter =
       this.coldParkedPtys.has(ptyId) && terminal.lastAgentStatus !== 'idle'
@@ -239,6 +242,9 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     }
     const current = this.deps.getTerminal(ptyId)
     for (const [mailboxHandle, reservedTypes] of parked) {
+      if (this.parkBehindHeldNotice(ptyId, mailboxHandle, reservedTypes)) {
+        continue
+      }
       if (current) {
         this.deliver(current, { mailboxHandle, reservedTypes })
       } else {
@@ -246,6 +252,36 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
         this.redrive(mailboxHandle)
       }
     }
+  }
+
+  /** Parks a mailbox behind a notice still in this terminal's composer, so no notice is typed over
+   *  it, and rechecks the composer: a turn start, an exit or a cleared composer ends the hold. */
+  private parkBehindHeldNotice(
+    ptyId: string,
+    mailboxHandle: string,
+    reservedTypes: ReadonlySet<string> | undefined
+  ): boolean {
+    const held = this.state.heldNotice(ptyId)
+    if (!held) {
+      return false
+    }
+    this.parkRedelivery(mailboxHandle, reservedTypes)
+    held.parkedMailboxes.add(mailboxHandle)
+    if (!held.rechecking) {
+      held.rechecking = true
+      void this.deps
+        .isNoticeHeld(ptyId, held.notice)
+        .catch(() => true)
+        .then((stillHeld) => {
+          held.rechecking = false
+          if (!stillHeld) {
+            for (const parked of this.state.releaseHeldNotice(ptyId, held)) {
+              this.redrive(parked)
+            }
+          }
+        })
+    }
+    return true
   }
 
   private redrive(mailboxHandle: string, force = false): void {

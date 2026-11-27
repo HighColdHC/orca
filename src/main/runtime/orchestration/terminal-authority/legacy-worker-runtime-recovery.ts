@@ -28,6 +28,8 @@ import {
   type UnconfirmedWorkerStart
 } from '../workers/turn-stops/unconfirmed-worker-start'
 import { readWorkerPresence } from '../db/worker-presence/worker-presence-store'
+import { resolveTerminalWorkerDispatch } from '../workers/turn-stops/terminal-worker-dispatch'
+import { workerTurnStopDispatchId } from '../workers/turn-stops/worker-turn-stop-report'
 import { redactWorkerTerminalView } from './views/worker-terminal-redaction'
 import {
   describeUnconfirmedStartEvidence,
@@ -230,32 +232,36 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
     )
   }
 
-  /** Tells a terminal worker's coordinator once that a mailbox notice stayed in its prompt. */
+  /** Tells a terminal worker's coordinator, at home or across a paired server, once that a mailbox
+   *  notice stayed in its prompt. */
   async reportHeldMailNotice(
     terminal: { handle: string; paneKeys: readonly string[] },
     messageIds: readonly string[]
   ): Promise<void> {
-    const db = this.getExistingOrchestrationDb()
     const newestMessageId = messageIds.at(-1)
-    const dispatch =
-      db &&
-      terminal.paneKeys
-        .map((paneKey) => db.getActiveDispatchForIdentity(terminal.handle, paneKey))
-        .find((found) => found)
-    if (!db || !dispatch || !newestMessageId) {
+    const resolution = {
+      getDb: () => this.getExistingOrchestrationDb(),
+      getHandle: () => terminal.handle,
+      getProcessIncarnation: (handle: string) => this.getTerminalProcessIncarnation(handle)
+    }
+    const worker = terminal.paneKeys
+      .map((paneKey) => resolveTerminalWorkerDispatch(resolution, paneKey))
+      .find((found) => found)
+    if (!worker || !newestMessageId) {
       return
     }
-    const before = readWorkerPresence(db, dispatch.id)
+    const dispatchId = workerTurnStopDispatchId(worker.target)
+    const before = readWorkerPresence(worker.db, dispatchId)
     const screen = await this.readUnsubmittedWorkerScreen(terminal.handle)
-    const after = readWorkerPresence(db, dispatch.id)
+    const after = readWorkerPresence(worker.db, dispatchId)
     // Submitted and seen to work or rest during the read: the alert would be stale.
     if (after?.presence !== before?.presence || after?.generation !== before?.generation) {
       return
     }
     observeHeldMailNotice(
-      db,
-      dispatch.id,
-      { newestMessageId, screen },
+      worker.db,
+      worker.target,
+      { from: worker.handle, newestMessageId, screen },
       this.workerTurnStopReportDeps
     )
   }

@@ -2,7 +2,8 @@ import { OrcaRuntimeWithTitlelessPaneAgentIdentity } from '../wait/titleless-pan
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import {
   AGENT_PROMPT_SUBMIT,
-  getAgentPromptHeldSubmitBudgetMs
+  getAgentPromptHeldSubmitBudgetMs,
+  isHeldAgentPromptDraft
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import {
   armsOpenCodePasteRetry,
@@ -60,15 +61,13 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       return null
     }
     const agent = this.getPtyAgent(ptyId)
-    const terminal = this.heldPromptTerminal(ptyId, baseline.generation, agent, {
-      inputKind: 'orchestration',
-      signal: this.getPtyLifecycleSignal(ptyId),
-      beforeWrite: () => {
-        if (!isCurrent()) {
-          throw new Error('terminal_handle_stale')
-        }
-      }
-    })
+    const terminal = this.heldPromptTerminal(
+      ptyId,
+      baseline.generation,
+      agent,
+      { inputKind: 'orchestration', signal: this.getPtyLifecycleSignal(ptyId) },
+      isCurrent
+    )
     const retryDelayMs = agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined
     const held = {
       baseline,
@@ -83,17 +82,33 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     return () => confirmHeldAgentPromptSubmit(terminal, held)
   }
 
+  /** Whether the composer still shows exactly `notice`, after its Enter and one retry. */
+  protected async isMailNoticeHeld(ptyId: string, notice: string): Promise<boolean> {
+    const agent = this.getPtyAgent(ptyId)
+    const draft = await this.readHeldPromptDraft(
+      ptyId,
+      agent === 'opencode' || agent === 'opencode2'
+    )
+    return isHeldAgentPromptDraft(draft, notice, 2)
+  }
+
   private heldPromptTerminal(
     ptyId: string,
     generation: number,
     agent: TerminalAgent | null,
-    options: Pick<RuntimeAgentPromptWriteOptions, 'inputKind' | 'signal' | 'beforeWrite'>
+    options: Pick<RuntimeAgentPromptWriteOptions, 'inputKind' | 'signal' | 'beforeWrite'>,
+    isCurrent: () => boolean = () => true
   ): HeldPromptTerminal {
     const openCode = agent === 'opencode' || agent === 'opencode2'
     return {
       agent,
       readDraft: () => this.readHeldPromptDraft(ptyId, openCode),
-      assertCurrent: () => this.assertAgentPromptGeneration(ptyId, generation),
+      assertCurrent: () => {
+        this.assertAgentPromptGeneration(ptyId, generation)
+        if (!isCurrent()) {
+          throw new Error('terminal_handle_stale')
+        }
+      },
       beforeWrite: () => options.beforeWrite?.(ptyId),
       pressEnter: () =>
         this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind) === true,

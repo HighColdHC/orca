@@ -8,6 +8,12 @@ export type OrchestrationMailboxDeliveryFlight = {
   processIncarnation?: string
 }
 
+export type HeldOrchestrationNotice = {
+  notice: string
+  parkedMailboxes: Set<string>
+  rechecking: boolean
+}
+
 /** A mailbox waiting behind a terminal's in-flight pointer, with the types its waiters reserve. */
 type ParkedOrchestrationMailboxDeliveries = Map<string, ReadonlySet<string> | undefined>
 
@@ -20,6 +26,26 @@ export class OrchestrationMailboxPointerState {
   >()
   private readonly watermarkMailboxesByPtyId = new Map<string, Set<string>>()
   private readonly parkedTypesByMailbox = new Map<string, ReadonlySet<string> | null>()
+  private readonly heldNoticesByPtyId = new Map<string, HeldOrchestrationNotice>()
+
+  /** A notice its Enters left in the composer: the terminal takes no other until it clears. */
+  holdNotice(ptyId: string, notice: string): void {
+    this.heldNoticesByPtyId.set(ptyId, { notice, parkedMailboxes: new Set(), rechecking: false })
+  }
+
+  heldNotice(ptyId: string): HeldOrchestrationNotice | undefined {
+    return this.heldNoticesByPtyId.get(ptyId)
+  }
+
+  /** Ends a hold, if `held` is still the current one; the mailboxes parked behind it. */
+  releaseHeldNotice(ptyId: string, held?: HeldOrchestrationNotice): string[] {
+    const current = this.heldNoticesByPtyId.get(ptyId)
+    if (!current || (held && held !== current)) {
+      return []
+    }
+    this.heldNoticesByPtyId.delete(ptyId)
+    return [...current.parkedMailboxes]
+  }
 
   hasFlight(ptyId: string): boolean {
     return this.flightsByPtyId.has(ptyId)
@@ -193,6 +219,7 @@ export class OrchestrationMailboxPointerState {
       }
     }
     this.watermarkMailboxesByPtyId.delete(ptyId)
+    releasedMailboxes.push(...this.releaseHeldNotice(ptyId))
     return { flight, releasedMailboxes }
   }
 

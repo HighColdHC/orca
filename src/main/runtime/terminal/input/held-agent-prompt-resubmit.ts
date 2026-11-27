@@ -126,10 +126,11 @@ export async function confirmHeldAgentPromptSubmit(
 ): Promise<HeldPromptVerdict> {
   const resubmits = await resubmitHeldAgentPrompt(terminal, held, false)
   try {
+    // Why first: a replaced process or stale flight can't say what became of the notice.
+    terminal.assertCurrent()
     if (await agentPromptSettledWithin(held, 0, terminal.signal)) {
       return 'submitted'
     }
-    terminal.assertCurrent()
     return isHeldAgentPromptDraft(await terminal.readDraft(), held.prompt, 1 + resubmits)
       ? 'held'
       : 'submitted'

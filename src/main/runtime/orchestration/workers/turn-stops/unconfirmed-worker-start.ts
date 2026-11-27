@@ -14,7 +14,11 @@ import {
   type UnconfirmedStartEvidence
 } from './unconfirmed-start-evidence'
 import { confirmUnknownWorkerStart } from './worker-working-observation'
-import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import {
+  workerTurnStopDispatchId,
+  type WorkerTurnStopDispatch,
+  type WorkerTurnStopReportDeps
+} from './worker-turn-stop-report'
 
 /** One fence per Dispatch: a start is unconfirmed once, whichever runtime sees it. */
 const START_UNCONFIRMED_FENCE = 'start-unconfirmed'
@@ -107,33 +111,6 @@ export function observeWithheldRestartContinue(
   continued: { screen?: string; evidence: UnconfirmedStartEvidence },
   deps: WorkerTurnStopReportDeps
 ): void {
-  observeUnsubmittedTerminalText(db, dispatchId, RESTART_CONTINUE_WITHHELD_FENCE, continued, deps)
-}
-
-/** A terminal worker whose mailbox notice stayed in its prompt after Orca's Enters is told to its
- *  coordinator once per notice; a turn seen later supersedes it. */
-export function observeHeldMailNotice(
-  db: OrchestrationDb,
-  dispatchId: string,
-  notice: { newestMessageId: string; screen?: string },
-  deps: WorkerTurnStopReportDeps
-): void {
-  observeUnsubmittedTerminalText(
-    db,
-    dispatchId,
-    `${MAIL_NOTICE_HELD_FENCE_PREFIX}${notice.newestMessageId}`,
-    { screen: notice.screen, evidence: HELD_MAIL_NOTICE_EVIDENCE },
-    deps
-  )
-}
-
-function observeUnsubmittedTerminalText(
-  db: OrchestrationDb,
-  dispatchId: string,
-  fence: string,
-  typed: { screen?: string; evidence: UnconfirmedStartEvidence },
-  deps: WorkerTurnStopReportDeps
-): void {
   const dispatch = db.getDispatchContextById(dispatchId)
   const from = dispatch?.assignee_handle
   if (
@@ -149,14 +126,46 @@ function observeUnsubmittedTerminalText(
     { kind: 'local', dispatch },
     {
       presence: 'at-rest',
-      fence,
-      legacyStopKey: fence,
+      fence: RESTART_CONTINUE_WITHHELD_FENCE,
+      legacyStopKey: RESTART_CONTINUE_WITHHELD_FENCE,
       rest: {
         from,
         reason: 'start-unconfirmed',
         startSurface: 'terminal',
-        lastOutput: typed.screen,
-        startEvidence: typed.evidence
+        lastOutput: continued.screen,
+        startEvidence: continued.evidence
+      }
+    },
+    deps
+  )
+}
+
+/** A terminal worker, local or a paired server's, whose mailbox notice stayed in its prompt after
+ *  Orca's Enters is told to its coordinator once per notice; a turn seen later supersedes it. */
+export function observeHeldMailNotice(
+  db: OrchestrationDb,
+  target: WorkerTurnStopDispatch,
+  notice: { from: string; newestMessageId: string; screen?: string },
+  deps: WorkerTurnStopReportDeps
+): void {
+  // A turn seen since the notice's Enter proves it was taken; an alert would undo that presence.
+  if (readWorkerPresence(db, workerTurnStopDispatchId(target))?.presence === 'working') {
+    return
+  }
+  const fence = `${MAIL_NOTICE_HELD_FENCE_PREFIX}${notice.newestMessageId}`
+  observeWorker(
+    db,
+    target,
+    {
+      presence: 'at-rest',
+      fence,
+      legacyStopKey: fence,
+      rest: {
+        from: notice.from,
+        reason: 'start-unconfirmed',
+        startSurface: 'terminal',
+        lastOutput: notice.screen,
+        startEvidence: HELD_MAIL_NOTICE_EVIDENCE
       }
     },
     deps
