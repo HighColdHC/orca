@@ -139,7 +139,10 @@ export function submitOrchestrationMailboxPointer(
             finalizeReservation = false
             return
           }
-          if (verdict === 'held') {
+          if (verdict === 'unknown') {
+            // As an unverifiable Enter: the attempt stays recorded and nothing types over it.
+            submitted = false
+          } else if (verdict === 'held') {
             // Left in the prompt: hold the terminal so no notice is typed over it until it clears.
             submitted = false
             releaseWithoutRedrive = true

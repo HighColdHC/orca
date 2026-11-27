@@ -2,7 +2,6 @@ import { OrcaRuntimeWithTitlelessPaneAgentIdentity } from '../wait/titleless-pan
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import {
   AGENT_PROMPT_SUBMIT,
-  getAgentPromptHeldSubmitBudgetMs,
   isHeldAgentPromptDraft
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import {
@@ -68,16 +67,14 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       { inputKind: 'orchestration', signal: this.getPtyLifecycleSignal(ptyId) },
       isCurrent
     )
-    const retryDelayMs = agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined
     const held = {
       baseline,
       readActivity: () => this.getAgentPromptActivity(handle, ptyId),
       prompt: notice,
-      // Why the floor: every agent gets one look at its composer after the notice's Enter.
-      heldBudgetMs: Math.max(
-        getAgentPromptHeldSubmitBudgetMs(this.getPtyWriteHostPlatform(ptyId), agent, notice),
-        retryDelayMs ?? HELD_PROMPT_RECHECK_MS
-      )
+      // Why one retry interval: the notice's Enter already waited out its paste, so one look at the
+      // composer and at most one more Enter.
+      heldBudgetMs:
+        (agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined) ?? HELD_PROMPT_RECHECK_MS
     }
     return () => confirmHeldAgentPromptSubmit(terminal, held)
   }

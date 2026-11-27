@@ -128,8 +128,23 @@ export async function confirmHeldAgentPromptSubmit(
   try {
     // Why first: a replaced process or stale flight can't say what became of the notice.
     terminal.assertCurrent()
-    if (await agentPromptSettledWithin(held, 0, terminal.signal)) {
+    try {
+      await verifyAgentPromptSubmission({
+        baseline: held.baseline,
+        readActivity: held.readActivity,
+        allowOutputEvidence: false,
+        timeoutMs: 0,
+        signal: terminal.signal
+      })
       return 'submitted'
+    } catch (error) {
+      // A permission prompt means the Enter started a turn; any other failure proves nothing.
+      if (error instanceof Error && error.message === 'agent_prompt_blocked') {
+        return 'submitted'
+      }
+      if (!isAgentPromptStalledError(error)) {
+        return 'unknown'
+      }
     }
     return isHeldAgentPromptDraft(await terminal.readDraft(), held.prompt, 1 + resubmits)
       ? 'held'
