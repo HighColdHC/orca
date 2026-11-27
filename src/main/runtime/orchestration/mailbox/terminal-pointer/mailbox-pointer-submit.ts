@@ -13,6 +13,19 @@ import type {
   OrchestrationMailboxPointerState
 } from './mailbox-pointer-state'
 import type { WriteSettlement } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import type { HeldPromptVerdict } from '../../../terminal/input/held-agent-prompt-resubmit'
+
+/** How a terminal confirms a typed notice's Enter; see armMailNoticeSubmitCheck. */
+export type OrchestrationPointerSubmitCheck = {
+  armSubmitCheck: (
+    handle: string,
+    ptyId: string,
+    pointer: string,
+    isCurrent: () => boolean
+  ) => (() => Promise<HeldPromptVerdict>) | null
+  /** The notice still waits in the terminal's prompt after its Enters: tell whoever can act. */
+  reportHeldNotice: (terminal: OrchestrationMailboxTerminal, messageIds: readonly string[]) => void
+}
 
 type PointerSubmitDependencies = {
   mailboxOwner: OrchestrationMailboxOwner
@@ -24,7 +37,7 @@ type PointerSubmitDependencies = {
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
   settle: (ptyId: string, flight: OrchestrationMailboxDeliveryFlight) => void
   redrive: (mailboxHandle: string, force?: boolean) => void
-}
+} & OrchestrationPointerSubmitCheck
 
 export type OrchestrationMailboxPointerSubmitTarget = {
   terminal: OrchestrationMailboxTerminal
@@ -37,6 +50,7 @@ export function submitOrchestrationMailboxPointer(
     mailboxHandle: string
     messages: readonly { id: string; type: string }[]
     newestSequence: number
+    pointer: string
     ptyId: string
     flight: OrchestrationMailboxDeliveryFlight
     expectedTarget: OrchestrationMailboxPointerSubmitTarget
@@ -97,6 +111,16 @@ export function submitOrchestrationMailboxPointer(
           // Unread mail lost its claim to an earlier Enter or a release; read mail still gets its Enter.
           return
         }
+        const isCurrent = (): boolean =>
+          deps.state.isCurrentFlight(input.ptyId, input.flight) &&
+          deps.resolveSubmitTarget(input.ptyId)?.processIncarnation ===
+            input.expectedTarget.processIncarnation
+        const confirmSubmit = deps.armSubmitCheck(
+          terminal.handle,
+          input.ptyId,
+          input.pointer,
+          isCurrent
+        )
         const enterSettlement = await deps.writePty(input.ptyId, '\r')
         submitted = enterSettlement.outcome === 'accepted'
         if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
@@ -106,6 +130,19 @@ export function submitOrchestrationMailboxPointer(
         // Unverifiable Enter stays attempted: neither delivery nor safe resend is proven.
         if (enterSettlement.outcome === 'refused') {
           releaseWithoutRedrive = true
+        }
+        if (submitted && confirmSubmit) {
+          const verdict = await confirmSubmit()
+          if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
+            finalizeReservation = false
+            return
+          }
+          if (verdict === 'held') {
+            // Left in the prompt: another notice would type over it, so no redrive until it runs.
+            submitted = false
+            releaseWithoutRedrive = true
+            deps.reportHeldNotice(terminal, messageIds)
+          }
         }
       }
     })

@@ -33,7 +33,12 @@ export type UnconfirmedStartEvidence = {
   withheld?: true
   /** It was the continue prompt a restart resume typed, not the start's brief. */
   continuePrompt?: true
+  /** It was a typed notice of new mail to a worker already on its task. */
+  mailNotice?: true
 }
+
+/** A mailbox notice still in the worker's prompt after its Enters; the alert's text says so. */
+export const HELD_MAIL_NOTICE_EVIDENCE: UnconfirmedStartEvidence = { lines: [], mailNotice: true }
 
 /** A resumed worker's continue prompt Orca left unsent, as its alert says it. */
 export function describeWithheldContinue(

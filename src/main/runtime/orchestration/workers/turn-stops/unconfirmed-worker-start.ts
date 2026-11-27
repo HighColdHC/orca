@@ -8,7 +8,11 @@ import { readWorkerPresence } from '../../db/worker-presence/worker-presence-sto
 import { observeWorker } from './worker-presence-report'
 import { START_BLOCKED_FENCE } from './awaiting-worker-start-report'
 import { WORKER_AGENT_STARTING_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
-import { SUBMIT_WITHHELD_STAGE, type UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
+import {
+  HELD_MAIL_NOTICE_EVIDENCE,
+  SUBMIT_WITHHELD_STAGE,
+  type UnconfirmedStartEvidence
+} from './unconfirmed-start-evidence'
 import { confirmUnknownWorkerStart } from './worker-working-observation'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
@@ -17,6 +21,9 @@ const START_UNCONFIRMED_FENCE = 'start-unconfirmed'
 
 /** One fence per Dispatch for a resume's withheld continue prompt, apart from its start's. */
 const RESTART_CONTINUE_WITHHELD_FENCE = 'restart-continue-withheld'
+
+/** One fence per held notice, named by its newest message: a later held notice is new news. */
+const MAIL_NOTICE_HELD_FENCE_PREFIX = 'mail-notice-held:'
 
 /** Stages from which the worker may hold the brief: delivery began, or its turn went unseen. */
 const BRIEF_HANDED_OVER_STAGES: ReadonlySet<string> = new Set([
@@ -100,6 +107,33 @@ export function observeWithheldRestartContinue(
   continued: { screen?: string; evidence: UnconfirmedStartEvidence },
   deps: WorkerTurnStopReportDeps
 ): void {
+  observeUnsubmittedTerminalText(db, dispatchId, RESTART_CONTINUE_WITHHELD_FENCE, continued, deps)
+}
+
+/** A terminal worker whose mailbox notice stayed in its prompt after Orca's Enters is told to its
+ *  coordinator once per notice; a turn seen later supersedes it. */
+export function observeHeldMailNotice(
+  db: OrchestrationDb,
+  dispatchId: string,
+  notice: { newestMessageId: string; screen?: string },
+  deps: WorkerTurnStopReportDeps
+): void {
+  observeUnsubmittedTerminalText(
+    db,
+    dispatchId,
+    `${MAIL_NOTICE_HELD_FENCE_PREFIX}${notice.newestMessageId}`,
+    { screen: notice.screen, evidence: HELD_MAIL_NOTICE_EVIDENCE },
+    deps
+  )
+}
+
+function observeUnsubmittedTerminalText(
+  db: OrchestrationDb,
+  dispatchId: string,
+  fence: string,
+  typed: { screen?: string; evidence: UnconfirmedStartEvidence },
+  deps: WorkerTurnStopReportDeps
+): void {
   const dispatch = db.getDispatchContextById(dispatchId)
   const from = dispatch?.assignee_handle
   if (
@@ -115,14 +149,14 @@ export function observeWithheldRestartContinue(
     { kind: 'local', dispatch },
     {
       presence: 'at-rest',
-      fence: RESTART_CONTINUE_WITHHELD_FENCE,
-      legacyStopKey: RESTART_CONTINUE_WITHHELD_FENCE,
+      fence,
+      legacyStopKey: fence,
       rest: {
         from,
         reason: 'start-unconfirmed',
         startSurface: 'terminal',
-        lastOutput: continued.screen,
-        startEvidence: continued.evidence
+        lastOutput: typed.screen,
+        startEvidence: typed.evidence
       }
     },
     deps

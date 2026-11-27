@@ -37,7 +37,11 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
       writePty: (ptyId, data) =>
         writeOrchestrationPointerWithSettlement({ ptyId, data, controller: this.ptyController }),
       getWindowsPointerEnterDelayMs: (ptyId, pointer) =>
-        this.getWindowsPointerEnterDelayMs(ptyId, pointer)
+        this.getWindowsPointerEnterDelayMs(ptyId, pointer),
+      armSubmitCheck: (handle, ptyId, pointer, isCurrent) =>
+        this.armMailNoticeSubmitCheck(handle, ptyId, pointer, isCurrent),
+      reportHeldNotice: (terminal, messageIds) =>
+        void this.reportHeldMailNotice(terminal, messageIds).catch(() => undefined)
     }
   }
 

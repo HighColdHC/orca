@@ -22,6 +22,7 @@ import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-
 import { canonicalOrcaSessionId } from '../addressing/session-lineage/canonical-orca-session-id'
 import { settleRestartCutStart } from '../workers/turn-stops/awaiting-worker-start-report'
 import {
+  observeHeldMailNotice,
   observeUnconfirmedWorkerStart,
   observeWithheldRestartContinue,
   type UnconfirmedWorkerStart
@@ -225,6 +226,36 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
       db,
       dispatchId,
       { screen, evidence: describeWithheldContinue(hold) },
+      this.workerTurnStopReportDeps
+    )
+  }
+
+  /** Tells a terminal worker's coordinator once that a mailbox notice stayed in its prompt. */
+  async reportHeldMailNotice(
+    terminal: { handle: string; paneKeys: readonly string[] },
+    messageIds: readonly string[]
+  ): Promise<void> {
+    const db = this.getExistingOrchestrationDb()
+    const newestMessageId = messageIds.at(-1)
+    const dispatch =
+      db &&
+      terminal.paneKeys
+        .map((paneKey) => db.getActiveDispatchForIdentity(terminal.handle, paneKey))
+        .find((found) => found)
+    if (!db || !dispatch || !newestMessageId) {
+      return
+    }
+    const before = readWorkerPresence(db, dispatch.id)
+    const screen = await this.readUnsubmittedWorkerScreen(terminal.handle)
+    const after = readWorkerPresence(db, dispatch.id)
+    // Submitted and seen to work or rest during the read: the alert would be stale.
+    if (after?.presence !== before?.presence || after?.generation !== before?.generation) {
+      return
+    }
+    observeHeldMailNotice(
+      db,
+      dispatch.id,
+      { newestMessageId, screen },
       this.workerTurnStopReportDeps
     )
   }

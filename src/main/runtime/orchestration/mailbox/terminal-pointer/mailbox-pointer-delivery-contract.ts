@@ -5,7 +5,10 @@ import type {
   OrchestrationMailboxOwner,
   OrchestrationMailboxTerminal
 } from '../routing/mailbox-owner'
-import type { OrchestrationMailboxPointerSubmitTarget } from './mailbox-pointer-submit'
+import type {
+  OrchestrationMailboxPointerSubmitTarget,
+  OrchestrationPointerSubmitCheck
+} from './mailbox-pointer-submit'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { WriteSettlement } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 
@@ -34,9 +37,9 @@ export type PointerDeliveryDependencies<TWaiter extends OrchestrationMessageWait
   redriveMailbox: (mailboxHandle: string, reservedTypes?: ReadonlySet<string>) => void
 } & OrchestrationPointerPty
 
-/** How delivery writes a pointer into its PTY and times the Enter after it. */
+/** How delivery writes a pointer into its PTY, times the Enter after it and confirms it was taken. */
 export type OrchestrationPointerPty = {
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
   /** Enter's delay after `pointer` when the PTY's host is Windows; null keeps the default. */
   getWindowsPointerEnterDelayMs: (ptyId: string, pointer: string) => number | null
-}
+} & OrchestrationPointerSubmitCheck

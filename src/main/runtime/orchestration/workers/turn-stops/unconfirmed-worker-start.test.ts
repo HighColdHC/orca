@@ -6,7 +6,7 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { WORKER_AGENT_STARTING_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
-import { observeUnconfirmedWorkerStart } from './unconfirmed-worker-start'
+import { observeHeldMailNotice, observeUnconfirmedWorkerStart } from './unconfirmed-worker-start'
 
 describe('a start whose agent was still starting when Orca restarted', () => {
   let db: OrchestrationDb
@@ -46,5 +46,38 @@ describe('a start whose agent was still starting when Orca restarted', () => {
       presence: 'resting',
       fence: 'start-unconfirmed'
     })
+  })
+})
+
+describe('a mailbox notice still in a terminal worker prompt after its Enters', () => {
+  let db: OrchestrationDb
+
+  afterEach(() => db?.close())
+
+  it('is told to its coordinator once per notice', () => {
+    db = new OrchestrationDb(':memory:')
+    const run = db.createRun({
+      objective: 'work',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: null
+    })
+    const task = db.createTask({ runId: run.id, spec: 'work' })
+    const dispatch = db.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: 'term_worker',
+      creator: { kind: 'system' },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    })
+    const deps = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+    const subjects = () =>
+      db.db
+        .prepare('SELECT subject FROM messages WHERE from_handle = ?')
+        .all('term_worker')
+        .map((row) => String(row?.subject))
+
+    observeHeldMailNotice(db, dispatch.id, { newestMessageId: 'msg_1', screen: '> notice' }, deps)
+    observeHeldMailNotice(db, dispatch.id, { newestMessageId: 'msg_1', screen: '> notice' }, deps)
+
+    expect(subjects()).toEqual(["Worker's mailbox notice may not have been submitted"])
   })
 })
